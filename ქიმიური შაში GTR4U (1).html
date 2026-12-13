@@ -1,0 +1,1496 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ქიმიური შაში GTR4U</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      font-family: 'Inter', sans-serif;
+      box-sizing: border-box;
+    }
+
+    body {
+      background: radial-gradient(circle at top, #0f172a 0%, #060a12 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* 8x8 შაშკის დაფის სტილი */
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      max-width: 550px;
+      margin: 0 auto;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 3px solid #334155;
+      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.7);
+    }
+
+    .cell-light {
+      background-color: #e2e8f0;
+    }
+
+    .cell-dark {
+      background-color: #1e293b;
+    }
+
+    .cell-selected {
+      box-shadow: inset 0 0 0 3px #facc15;
+      background-color: #334155 !important;
+    }
+
+    .cell-move-hint::after {
+      content: "";
+      width: 28%;
+      height: 28%;
+      border-radius: 9999px;
+      background: rgba(52, 211, 153, 0.9);
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.95);
+    }
+
+    .cell-capture-hint {
+      box-shadow: inset 0 0 0 3px #fbbf24;
+      background-color: rgba(245, 158, 11, 0.28) !important;
+    }
+
+    /* მოთამაშეების ერთიანი გუნდური ფერები (Red vs Green და White vs Black) */
+    .piece-token {
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .piece-token:hover {
+      transform: scale(1.08);
+    }
+
+    /* თემა 1: წითელი vs მწვანე */
+    .theme-rg-p1 {
+      background: radial-gradient(circle at 30% 28%, #f87171 0%, #dc2626 52%, #7f1d1d 100%);
+      color: #ffffff;
+      border: 2.5px solid #fca5a5;
+      box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.35), 0 6px 14px rgba(0, 0, 0, 0.6);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+    }
+
+    .theme-rg-p2 {
+      background: radial-gradient(circle at 30% 28%, #34d399 0%, #059669 52%, #064e3b 100%);
+      color: #ffffff;
+      border: 2.5px solid #6ee7b7;
+      box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.35), 0 6px 14px rgba(0, 0, 0, 0.6);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+    }
+
+    /* თემა 2: თეთრი vs შავი (კლასიკური შაშკი) */
+    .theme-wb-p1 {
+      background: radial-gradient(circle at 30% 28%, #ffffff 0%, #e2e8f0 60%, #94a3b8 100%);
+      color: #0f172a;
+      border: 2.5px solid #ffffff;
+      box-shadow: inset 0 2px 5px rgba(255, 255, 255, 0.9), 0 6px 14px rgba(0, 0, 0, 0.6);
+    }
+
+    .theme-wb-p2 {
+      background: radial-gradient(circle at 30% 28%, #475569 0%, #1e293b 55%, #020617 100%);
+      color: #f8fafc;
+      border: 2.5px solid #64748b;
+      box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.2), 0 6px 14px rgba(0, 0, 0, 0.75);
+    }
+
+    /* დამკის (King) გვირგვინი */
+    .piece-king::before {
+      content: "♛";
+      position: absolute;
+      top: -7px;
+      right: -5px;
+      font-size: 0.72rem;
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+    }
+
+    .king-crown-p1::before {
+      background: #fee2e2;
+      color: #b91c1c;
+      border: 1.5px solid #ef4444;
+    }
+
+    .king-crown-p2::before {
+      background: #fef08a;
+      color: #92400e;
+      border: 1.5px solid #f59e0b;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.95); opacity: 0.5; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .reaction-flash {
+      animation: popIn 0.25s ease-out;
+    }
+  </style>
+</head>
+<body class="p-3 sm:p-5 md:p-6">
+  <div class="max-w-7xl mx-auto space-y-5">
+    <!-- ზედა სათაური და მართვის პანელი -->
+    <header class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-xl">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-1 text-xs font-bold uppercase tracking-wider rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/30">
+            12 მეტალი + H
+          </span>
+          <span class="px-2.5 py-1 text-xs font-bold uppercase tracking-wider rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            12 არამეტალი
+          </span>
+          <span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30">
+            მაღალი რეაქციულობა • 2- და 3-ელემენტიანი სინთეზი
+          </span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-white mt-2">
+          ქიმიური შაში GTR4U <span class="text-slate-400 font-semibold text-lg sm:text-xl">(Chemical Checkers)</span>
+        </h1>
+        <p class="text-slate-400 text-sm mt-1">
+          ყველა 24 ქვა უნიკალური ელემენტია. ერთი მხარე — აქტიური მეტალები და წყალბადი, მეორე — აქტიური არამეტალები, რათა თითქმის ყველა შეჯახებაზე რეაქცია წავიდეს!
+        </p>
+      </div>
+
+      <!-- მართვის ღილაკები -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          id="btnColorTheme"
+          type="button"
+          class="px-3.5 py-2.5 rounded-xl text-sm font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition cursor-pointer"
+          title="ქვების ფერების გადართვა თამაშის შეუწყვეტლად"
+        >
+          ფერები: წითელი vs მწვანე
+        </button>
+        <button
+          id="btnShuffleElements"
+          type="button"
+          class="px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600/85 hover:bg-indigo-500 text-white border border-indigo-400/30 transition cursor-pointer"
+          title="ელემენტების ახლებურად განაწილება თითოეულ გუნდში"
+        >
+          ელემენტების არევა
+        </button>
+        <button
+          id="btnModeToggle"
+          type="button"
+          class="px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition cursor-pointer"
+        >
+          რეჟიმი: 2 მოთამაშე
+        </button>
+        <button
+          id="btnSoundToggle"
+          type="button"
+          class="px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
+        >
+          ხმა: ჩართული
+        </button>
+        <button
+          id="btnReset"
+          type="button"
+          class="px-4 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md transition cursor-pointer"
+        >
+          ახალი თამაში
+        </button>
+      </div>
+    </header>
+
+    <!-- არჩეული / მიმდინარე ელემენტის ინსპექტორი -->
+    <section class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg">
+      <div class="flex items-center gap-3.5">
+        <div id="inspectorBadge" class="w-14 h-14 rounded-full theme-rg-p1 flex flex-col items-center justify-center shrink-0">
+          <span id="inspectorAtomic" class="text-[10px] font-bold opacity-90 leading-none">11</span>
+          <span id="inspectorSymbol" class="text-xl font-extrabold leading-tight">Na</span>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 id="inspectorName" class="font-extrabold text-white text-base sm:text-lg">ნატრიუმი (Na)</h2>
+            <span id="inspectorGroup" class="px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-800 text-amber-300 border border-slate-700">
+              ტუტე მეტალი • I ჯგუფი
+            </span>
+          </div>
+          <p id="inspectorDescription" class="text-xs sm:text-sm text-slate-300 mt-0.5">
+            ძალიან აქტიური მეტალი; თითქმის ყველა არამეტალთან ენერგიულად წარმოქმნის მარილებს, ოქსიდსა და ტუტეს.
+          </p>
+        </div>
+      </div>
+
+      <div class="bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2.5 md:max-w-lg w-full">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 mb-1">
+          შესაძლო რეაქციები ამ ქვით:
+        </div>
+        <div id="inspectorPartners" class="flex flex-wrap gap-1.5 text-xs">
+          <!-- დინამიურად ივსება -->
+        </div>
+      </div>
+    </section>
+
+    <!-- მთავარი სათამაშო სივრცე -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- მარცხენა მხარე: ანგარიში, სვლის მაჩვენებელი და 8x8 დაფა -->
+      <section class="lg:col-span-7 bg-slate-900/85 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xl">
+        <!-- მოთამაშეთა ქულები და დარჩენილი ქვები -->
+        <div class="grid grid-cols-2 gap-3">
+          <div id="cardPlayer1" class="bg-slate-950/85 border-2 border-rose-500 rounded-xl p-3.5 transition">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span id="p1Swatch" class="w-4 h-4 rounded-full theme-rg-p1 inline-block"></span>
+                <div>
+                  <span id="p1NameLabel" class="font-bold text-sm sm:text-base text-white block leading-tight">მოთამაშე 1</span>
+                  <span class="text-[11px] text-slate-400">მეტალები + H</span>
+                </div>
+              </div>
+              <span class="text-xs font-semibold text-slate-400">ქვები: <strong id="p1Pieces" class="text-white">12</strong></span>
+            </div>
+            <div class="mt-2 flex items-baseline justify-between">
+              <span class="text-xs text-slate-400">ქულა</span>
+              <span id="p1Score" class="text-2xl font-extrabold text-rose-400">0</span>
+            </div>
+          </div>
+
+          <div id="cardPlayer2" class="bg-slate-950/75 border-2 border-slate-800 rounded-xl p-3.5 transition">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span id="p2Swatch" class="w-4 h-4 rounded-full theme-rg-p2 inline-block"></span>
+                <div>
+                  <span id="p2NameLabel" class="font-bold text-sm sm:text-base text-white block leading-tight">მოთამაშე 2</span>
+                  <span class="text-[11px] text-slate-400">არამეტალები</span>
+                </div>
+              </div>
+              <span class="text-xs font-semibold text-slate-400">ქვები: <strong id="p2Pieces" class="text-white">12</strong></span>
+            </div>
+            <div class="mt-2 flex items-baseline justify-between">
+              <span class="text-xs text-slate-400">ქულა</span>
+              <span id="p2Score" class="text-2xl font-extrabold text-emerald-400">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- მიმდინარე სვლის სტატუსი -->
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950/65 border border-slate-800 rounded-xl px-4 py-3">
+          <div class="flex items-center gap-2.5">
+            <span id="turnDot" class="w-3.5 h-3.5 rounded-full bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.85)]"></span>
+            <div>
+              <div id="turnTitle" class="font-bold text-white text-sm sm:text-base">მოთამაშე 1-ის სვლა (ზედა მხარე)</div>
+              <div id="turnSubtitle" class="text-xs text-slate-400">
+                1 ქვის აყვანა = 2-ელემენტიანი რეაქცია • 2 ქვის აყვანა ზედიზედ = 3-ელემენტიანი რეაქცია
+              </div>
+            </div>
+          </div>
+          <span id="comboBadge" class="hidden px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40">
+            ორმაგი დარტყმა! აიყვანეთ მე-2 ქვაც
+          </span>
+        </div>
+
+        <!-- 8x8 დაფა -->
+        <div id="board" class="board-grid" role="grid" aria-label="ქიმიური შაშის GTR4U 8x8 დაფა"></div>
+
+        <!-- მოკლე მინიშნება -->
+        <div class="flex flex-wrap items-center justify-center gap-4 text-xs text-slate-400 pt-1">
+          <span class="flex items-center gap-1.5">
+            <span id="legendSwatch1" class="w-3.5 h-3.5 rounded-full theme-rg-p1 inline-block"></span>
+            <span id="legendText1">მოთამაშე 1 (წითელი)</span>
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span id="legendSwatch2" class="w-3.5 h-3.5 rounded-full theme-rg-p2 inline-block"></span>
+            <span id="legendText2">მოთამაშე 2 (მწვანე)</span>
+          </span>
+          <span class="text-amber-300 font-semibold">⚡ ასაყვან ქვაზე ჩანს მისაღები ნაერთი</span>
+        </div>
+      </section>
+
+      <!-- მარჯვენა მხარე: რეაქციის ლაბორატორია + რეაქციების ცნობარი -->
+      <aside class="lg:col-span-5 space-y-5">
+        <!-- მიმდინარე რეაქციის შედეგის პანელი -->
+        <div id="reactionCard" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xl">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-indigo-300">ბოლო ქიმიური რეაქცია</span>
+              <span id="reactionCategoryBadge" class="hidden px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-500/20 text-indigo-200 border border-indigo-500/30">
+                კატეგორია
+              </span>
+            </div>
+            <span id="reactionPointsBadge" class="px-2.5 py-1 rounded-lg text-xs font-extrabold bg-slate-800 text-slate-300">
+              მზადაა
+            </span>
+          </div>
+
+          <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-4 space-y-1.5">
+            <div id="reactionComboElements" class="text-xs font-semibold text-slate-400">
+              შეჯახება: —
+            </div>
+            <div id="reactionFormula" class="text-xl sm:text-2xl font-extrabold text-white tracking-wide font-mono">
+              აირჩიეთ ქვა და ითამაშეთ
+            </div>
+            <div id="reactionCompoundName" class="text-sm sm:text-base font-bold text-emerald-400">
+              160+ ქიმიური რეაქცია აქტიურია
+            </div>
+          </div>
+
+          <p id="reactionExplanation" class="text-xs sm:text-sm text-slate-300 leading-relaxed bg-slate-950/50 border border-slate-800/80 rounded-xl p-3">
+            თითქმის ყველა შეჯახება მეტალსა და არამეტალს შორის წარმოქმნის მარილს, ოქსიდს, სულფიდს, ნიტრიდს, ფოსფიდს ან კარბიდს! ორმაგი გადახტომისას იქმნება ჰიდროქსიდები, კარბონატები, სულფატები, ნიტრატები და მჟავები.
+          </p>
+        </div>
+
+        <!-- რეაქციების ცნობარი -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xl">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-bold text-white text-base">რეაქციების ცნობარი (<span id="totalReactionsCount">0</span>)</h2>
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-filter="all"
+                class="guide-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white cursor-pointer"
+              >
+                ყველა
+              </button>
+              <button
+                type="button"
+                data-filter="2"
+                class="guide-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer"
+              >
+                2-ელემ.
+              </button>
+              <button
+                type="button"
+                data-filter="3"
+                class="guide-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer"
+              >
+                3-ელემ.
+              </button>
+            </div>
+          </div>
+
+          <input
+            id="guideSearch"
+            type="text"
+            placeholder="ძიება (მაგ: Na, Fe, Cl, მარილი, სულფატი, ჰიდროქსიდი)..."
+            class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+          />
+
+          <div id="guideList" class="space-y-1.5 max-h-64 overflow-y-auto pr-1 text-xs">
+            <!-- დინამიურად გენერირდება -->
+          </div>
+        </div>
+
+        <!-- სვლებისა და რეაქციების ჟურნალი -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-2.5 shadow-xl">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-white text-sm">რეაქციების ჟურნალი</h2>
+            <span id="discoveredCount" class="text-xs font-bold text-emerald-300">აღმოჩენილია: 0</span>
+          </div>
+          <ul id="historyLog" class="space-y-1.5 max-h-36 overflow-y-auto pr-1 text-xs">
+            <li class="text-slate-500 italic">თამაშის მსვლელობისას სინთეზირებული ნაერთები აქ ჩაიწერება...</li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- გამარჯვების მოდალური შეტყობინება -->
+  <div id="winnerModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 text-center space-y-4 shadow-2xl">
+      <div class="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 flex items-center justify-center text-2xl font-extrabold mx-auto">
+        ♛
+      </div>
+      <h3 id="winnerHeading" class="text-2xl font-extrabold text-white">თამაში დასრულდა!</h3>
+      <p id="winnerSummary" class="text-sm text-slate-300"></p>
+      <button
+        id="btnModalNewGame"
+        type="button"
+        class="w-full py-3 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg transition cursor-pointer"
+      >
+        ახალი პარტიის დაწყება
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 24 უნიკალური ელემენტი:
+    // მოთამაშე 1 (12 აქტიური მეტალი + წყალბადი)
+    // მოთამაშე 2 (12 აქტიური არამეტალი)
+    // =========================================================================
+    const ELEMENTS = {
+      // გუნდი 1: მეტალები + H
+      Li: { symbol: 'Li', atomic: 3,  team: 1, nameKa: 'ლითიუმი',    group: 'ტუტე მეტალი • I ჯგუფი',         desc: 'ყველაზე მსუბუქი მეტალი; თითქმის ყველა არამეტალთან აქტიურად შედის რეაქციაში.' },
+      Na: { symbol: 'Na', atomic: 11, team: 1, nameKa: 'ნატრიუმი',    group: 'ტუტე მეტალი • I ჯგუფი',         desc: 'ძალიან აქტიური მეტალი; წარმოქმნის სუფრის მარილს, ოქსიდსა და მწვავე ნატრს.' },
+      K:  { symbol: 'K',  atomic: 19, team: 1, nameKa: 'კალიუმი',     group: 'ტუტე მეტალი • I ჯგუფი',         desc: 'მაღალი აქტივობის ტუტე მეტალი; ქმნის სასუქებისთვის მნიშვნელოვან მარილებს.' },
+      Mg: { symbol: 'Mg', atomic: 12, team: 1, nameKa: 'მაგნიუმი',    group: 'ტუტემიწა მეტალი • II ჯგუფი',    desc: 'იწვის კაშკაშა ალით; ადვილად უერთდება ჟანგბადს, აზოტს, გოგირდსა და ჰალოგენებს.' },
+      Ca: { symbol: 'Ca', atomic: 20, team: 1, nameKa: 'კალციუმი',    group: 'ტუტემიწა მეტალი • II ჯგუფი',    desc: 'ძვლებისა და კირქვის ძირითადი ელემენტი; ქმნის ოქსიდს, კარბიდს, კარბონატს.' },
+      Ba: { symbol: 'Ba', atomic: 56, team: 1, nameKa: 'ბარიუმი',     group: 'ტუტემიწა მეტალი • II ჯგუფი',    desc: 'აქტიური ტუტემიწა მეტალი; წარმოქმნის ბარიუმის ოქსიდს, სულფატსა და ქლორიდს.' },
+      Al: { symbol: 'Al', atomic: 13, team: 1, nameKa: 'ალუმინი',     group: 'მეტალი • III ჯგუფი',            desc: 'ფართოდ გავრცელებული მეტალი; ქმნის მტკიცე ოქსიდს, ქლორიდს, სულფიდსა და ნიტრიდს.' },
+      Zn: { symbol: 'Zn', atomic: 30, team: 1, nameKa: 'თუთია',       group: 'გარდამავალი მეტალი • II ჯგუფი',  desc: 'აქტიური მეტალი; წარმოქმნის თუთიის თეთრას (ZnO), სულფიდსა და მარილებს.' },
+      Fe: { symbol: 'Fe', atomic: 26, team: 1, nameKa: 'რკინა',       group: 'გარდამავალი მეტალი • VIII ჯგუფი', desc: 'უმნიშვნელოვანესი მეტალი; უერთდება ჟანგბადს, გოგირდს, ქლორსა და ნახშირბადს.' },
+      Cu: { symbol: 'Cu', atomic: 29, team: 1, nameKa: 'სპილენძი',    group: 'გარდამავალი მეტალი • I ჯგუფი',   desc: 'ელექტროგამტარი მეტალი; წარმოქმნის შაბიამანს (CuSO₄), ოქსიდსა და სულფიდს.' },
+      Ag: { symbol: 'Ag', atomic: 47, team: 1, nameKa: 'ვერცხლი',     group: 'კეთილშობილი მეტალი • I ჯგუფი',  desc: 'ძვირფასი მეტალი; ჰალოგენებთან და გოგირდთან ქმნის ცნობილ მარილებს.' },
+      H:  { symbol: 'H',  atomic: 1,  team: 1, nameKa: 'წყალბადი',    group: 'აქტიური ელემენტი • I პერიოდი',   desc: 'ყველაზე მსუბუქი ელემენტი; ქმნის წყალს, მჟავებს, ამიაკსა და მეთანს.' },
+
+      // გუნდი 2: 12 აქტიური არამეტალი
+      F:  { symbol: 'F',  atomic: 9,  team: 2, nameKa: 'ფთორი',       group: 'ჰალოგენი • VII ჯგუფი',          desc: 'ყველაზე აქტიური არამეტალი; ყველა მეტალსა და წყალბადს უერთდება ფთორიდების წარმოქმნით.' },
+      Cl: { symbol: 'Cl', atomic: 17, team: 2, nameKa: 'ქლორი',       group: 'ჰალოგენი • VII ჯგუფი',          desc: 'ძლიერი მჟანგველი აირი; მეტალებთან ქმნის ქლორიდებს, წყალბადთან კი მარილმჟავას.' },
+      Br: { symbol: 'Br', atomic: 35, team: 2, nameKa: 'ბრომი',       group: 'ჰალოგენი • VII ჯგუფი',          desc: 'თხევადი ჰალოგენი; მეტალებთან წარმოქმნის ბრომიდებს.' },
+      I:  { symbol: 'I',  atomic: 53, team: 2, nameKa: 'იოდი',        group: 'ჰალოგენი • VII ჯგუფი',          desc: 'კრისტალური ჰალოგენი; მეტალებთან ქმნის იოდიდებს.' },
+      O:  { symbol: 'O',  atomic: 8,  team: 2, nameKa: 'ჟანგბადი',    group: 'ქალკოგენი • VI ჯგუფი',          desc: 'უნივერსალური მჟანგველი; 12-ვე მეტალთან და წყალბადთან წარმოქმნის ოქსიდებს!' },
+      S:  { symbol: 'S',  atomic: 16, team: 2, nameKa: 'გოგირდი',     group: 'ქალკოგენი • VI ჯგუფი',          desc: 'აქტიური არამეტალი; მეტალებთან ქმნის სულფიდებს, ჟანგბადთან კი გოგირდმჟავას.' },
+      N:  { symbol: 'N',  atomic: 7,  team: 2, nameKa: 'აზოტი',       group: 'პნიქტოგენი • V ჯგუფი',          desc: 'წყალბადთან ქმნის ამიაკს, მეტალებთან კი ნიტრიდებსა და ნიტრატებს.' },
+      P:  { symbol: 'P',  atomic: 15, team: 2, nameKa: 'ფოსფორი',     group: 'პნიქტოგენი • V ჯგუფი',          desc: 'აქტიური არამეტალი; წარმოქმნის ფოსფიდებს, ფოსფორმჟავასა და ფოსფატებს.' },
+      C:  { symbol: 'C',  atomic: 6,  team: 2, nameKa: 'ნახშირბადი',  group: 'არამეტალი • IV ჯგუფი',          desc: 'ქმნის კარბიდებს, მეთანსა და კარბონატებს (ცარცი, სოდა).' },
+      Si: { symbol: 'Si', atomic: 14, team: 2, nameKa: 'სილიციუმი',   group: 'ნახევარმეტალი • IV ჯგუფი',      desc: 'მეტალებთან ქმნის სილიციდებს, ჟანგბადთან კი კვარცსა და სილიკატებს.' },
+      Se: { symbol: 'Se', atomic: 34, team: 2, nameKa: 'სელენი',      group: 'ქალკოგენი • VI ჯგუფი',          desc: 'გოგირდის ანალოგი; მეტალებთან წარმოქმნის სელენიდებს (ZnSe, CuSe, Ag₂Se).' },
+      B:  { symbol: 'B',  atomic: 5,  team: 2, nameKa: 'ბორი',        group: 'ნახევარმეტალი • III ჯგუფი',     desc: 'ქმნის მტკიცე ბორიდებს (MgB₂, TiB₂) და ბორმჟავას.' }
+    };
+
+    const TEAM_1_ELEMENTS = ['Li', 'Na', 'K', 'Mg', 'Ca', 'Ba', 'Al', 'Zn', 'Fe', 'Cu', 'Ag', 'H'];
+    const TEAM_2_ELEMENTS = ['F', 'Cl', 'Br', 'I', 'O', 'S', 'N', 'P', 'C', 'Si', 'Se', 'B'];
+
+    // =========================================================================
+    // რეაქციების გენერაცია და ბაზა (160+ რეალური 2- და 3-ელემენტიანი რეაქცია)
+    // =========================================================================
+    const METAL_VALENCE = {
+      Li: { v: 1, name: 'ლითიუმის',      sym: 'Li' },
+      Na: { v: 1, name: 'ნატრიუმის',     sym: 'Na' },
+      K:  { v: 1, name: 'კალიუმის',      sym: 'K'  },
+      Mg: { v: 2, name: 'მაგნიუმის',     sym: 'Mg' },
+      Ca: { v: 2, name: 'კალციუმის',     sym: 'Ca' },
+      Ba: { v: 2, name: 'ბარიუმის',      sym: 'Ba' },
+      Al: { v: 3, name: 'ალუმინის',      sym: 'Al' },
+      Zn: { v: 2, name: 'თუთიის',        sym: 'Zn' },
+      Fe: { v: 3, name: 'რკინა(III)-ის', sym: 'Fe' },
+      Cu: { v: 2, name: 'სპილენძ(II)-ის',sym: 'Cu' },
+      Ag: { v: 1, name: 'ვერცხლის',      sym: 'Ag' },
+      H:  { v: 1, name: 'წყალბადის',     sym: 'H'  }
+    };
+
+    const SUB = { 1: '', 2: '₂', 3: '₃', 4: '₄' };
+
+    function buildReactionsDatabase() {
+      const list = [];
+
+      // 1. ყველა 12x4 = 48 ჰალოგენიდი (M + X)
+      const halogens = [
+        { sym: 'F',  root: 'ფთორიდი',  acid: 'ფთორწყალბადმჟავა (HF)',     pts: 18 },
+        { sym: 'Cl', root: 'ქლორიდი',  acid: 'მარილმჟავა (HCl)',         pts: 18 },
+        { sym: 'Br', root: 'ბრომიდი',  acid: 'ბრომწყალბადმჟავა (HBr)',    pts: 18 },
+        { sym: 'I',  root: 'იოდიდი',   acid: 'იოდწყალბადმჟავა (HI)',     pts: 18 }
+      ];
+
+      for (const mKey of TEAM_1_ELEMENTS) {
+        const m = METAL_VALENCE[mKey];
+        for (const h of halogens) {
+          if (mKey === 'H') {
+            list.push({
+              elements: ['H', h.sym],
+              formula: `H₂ + ${h.sym}₂ = 2H${h.sym}`,
+              compound: h.acid,
+              category: 'მჟავა',
+              points: 20,
+              desc: `წყალბადისა და ${ELEMENTS[h.sym].nameKa.slice(0, -1)}ის შეერთებით მიიღება ძლიერი ჰალოგენწყალბადი.`
+            });
+          } else {
+            const prod = `${m.sym}${h.sym}${SUB[m.v]}`;
+            const specialName = (mKey === 'Na' && h.sym === 'Cl')
+              ? 'სუფრის მარილი (NaCl)'
+              : `${m.name} ${h.root} (${prod})`;
+            list.push({
+              elements: [mKey, h.sym],
+              formula: m.v === 1
+                ? `2${m.sym} + ${h.sym}₂ = 2${prod}`
+                : m.v === 2
+                  ? `${m.sym} + ${h.sym}₂ = ${prod}`
+                  : `2${m.sym} + 3${h.sym}₂ = 2${prod}`,
+              compound: specialName,
+              category: 'მარილი',
+              points: h.pts,
+              desc: `${ELEMENTS[mKey].nameKa} ენერგიულად რეაგირებს ${ELEMENTS[h.sym].nameKa.slice(0, -1)}თან იონური მარილის წარმოქმნით.`
+            });
+          }
+        }
+      }
+
+      // 2. ყველა 12 ოქსიდი (M + O)
+      for (const mKey of TEAM_1_ELEMENTS) {
+        if (mKey === 'H') {
+          list.push({
+            elements: ['H', 'O'],
+            formula: '2H₂ + O₂ = 2H₂O',
+            compound: 'წყალი (H₂O)',
+            category: 'ოქსიდი',
+            points: 22,
+            desc: 'წყალბადისა და ჟანგბადის შეერთებით წარმოიქმნება სიცოცხლისთვის უმნიშვნელოვანესი ნაერთი — წყალი.'
+          });
+        } else {
+          const m = METAL_VALENCE[mKey];
+          let prod = '';
+          let eq = '';
+          if (m.v === 1) {
+            prod = `${m.sym}₂O`;
+            eq = `4${m.sym} + O₂ = 2${prod}`;
+          } else if (m.v === 2) {
+            prod = `${m.sym}O`;
+            eq = `2${m.sym} + O₂ = 2${prod}`;
+          } else {
+            prod = `${m.sym}₂O₃`;
+            eq = `4${m.sym} + 3O₂ = 2${prod}`;
+          }
+          const extra = mKey === 'Fe' ? ' — ჟანგი' : mKey === 'Ca' ? ' — ჩაუმქრალი კირი' : '';
+          list.push({
+            elements: [mKey, 'O'],
+            formula: eq,
+            compound: `${m.name} ოქსიდი (${prod}${extra})`,
+            category: 'ოქსიდი',
+            points: 18,
+            desc: `${ELEMENTS[mKey].nameKa} ჟანგბადთან შეერთებით წარმოქმნის მდგრად ოქსიდს.`
+          });
+        }
+      }
+
+      // 3. ყველა 12 სულფიდი და სელენიდი (M + S, M + Se)
+      const chalcogens = [
+        { sym: 'S',  root: 'სულფიდი',  hName: 'გოგირდწყალბადი (H₂S)' },
+        { sym: 'Se', root: 'სელენიდი', hName: 'სელენწყალბადი (H₂Se)' }
+      ];
+      for (const mKey of TEAM_1_ELEMENTS) {
+        for (const ch of chalcogens) {
+          if (mKey === 'H') {
+            list.push({
+              elements: ['H', ch.sym],
+              formula: `H₂ + ${ch.sym} = H₂${ch.sym}`,
+              compound: ch.hName,
+              category: 'მჟავა',
+              points: 18,
+              desc: `წყალბადისა და ${ELEMENTS[ch.sym].nameKa.slice(0, -1)}ის პირდაპირი სინთეზი.`
+            });
+          } else {
+            const m = METAL_VALENCE[mKey];
+            let prod = '';
+            let eq = '';
+            if (m.v === 1) {
+              prod = `${m.sym}₂${ch.sym}`;
+              eq = `2${m.sym} + ${ch.sym} = ${prod}`;
+            } else if (m.v === 2) {
+              prod = `${m.sym}${ch.sym}`;
+              eq = `${m.sym} + ${ch.sym} = ${prod}`;
+            } else {
+              prod = `${m.sym}₂${ch.sym}₃`;
+              eq = `2${m.sym} + 3${ch.sym} = ${prod}`;
+            }
+            list.push({
+              elements: [mKey, ch.sym],
+              formula: eq,
+              compound: `${m.name} ${ch.root} (${prod})`,
+              category: ch.root,
+              points: 18,
+              desc: `${ELEMENTS[mKey].nameKa} გახურებით უერთდება ${ELEMENTS[ch.sym].nameKa.slice(0, -1)}ს.`
+            });
+          }
+        }
+      }
+
+      // 4. ნიტრიდები, ფოსფიდები, კარბიდები, სილიციდები, ბორიდები და არამეტალთა ნაერთები (2-ელემენტიანი)
+      const specificBinary = [
+        { elements: ['H', 'N'],   formula: 'N₂ + 3H₂ ⇌ 2NH₃',        compound: 'ამიაკი (NH₃)',                   category: 'ჰიდრიდი',        points: 20, desc: 'აზოტოვანი სასუქების წარმოების საფუძველი.' },
+        { elements: ['Li', 'N'],  formula: '6Li + N₂ = 2Li₃N',       compound: 'ლითიუმის ნიტრიდი (Li₃N)',        category: 'ნიტრიდი',        points: 20, desc: 'ოთახის ტემპერატურაზე მიმდინარე იშვიათი რეაქცია აზოტთან.' },
+        { elements: ['Na', 'N'],  formula: '6Na + N₂ → 2Na₃N',       compound: 'ნატრიუმის ნიტრიდი (Na₃N)',       category: 'ნიტრიდი',        points: 18, desc: 'ნატრიუმისა და აზოტის ბინარული ნაერთი.' },
+        { elements: ['K', 'N'],   formula: '6K + N₂ → 2K₃N',         compound: 'კალიუმის ნიტრიდი (K₃N)',         category: 'ნიტრიდი',        points: 18, desc: 'კალიუმის ნიტრიდი.' },
+        { elements: ['Mg', 'N'],  formula: '3Mg + N₂ = Mg₃N₂',       compound: 'მაგნიუმის ნიტრიდი (Mg₃N₂)',      category: 'ნიტრიდი',        points: 20, desc: 'მაგნიუმის ჰაერზე წვისას ოქსიდთან ერთად წარმოიქმნება.' },
+        { elements: ['Ca', 'N'],  formula: '3Ca + N₂ = Ca₃N₂',       compound: 'კალციუმის ნიტრიდი (Ca₃N₂)',      category: 'ნიტრიდი',        points: 18, desc: 'წყალთან ურთიერთქმედებით გამოყოფს ამიაკს.' },
+        { elements: ['Ba', 'N'],  formula: '3Ba + N₂ = Ba₃N₂',       compound: 'ბარიუმის ნიტრიდი (Ba₃N₂)',       category: 'ნიტრიდი',        points: 18, desc: 'ბარიუმისა და აზოტის ნაერთი.' },
+        { elements: ['Al', 'N'],  formula: '2Al + N₂ = 2AlN',        compound: 'ალუმინის ნიტრიდი (AlN)',         category: 'ნიტრიდი',        points: 20, desc: 'მაღალი თბოგამტარობის მქონე კერამიკული მასალა.' },
+        { elements: ['Zn', 'N'],  formula: '3Zn + N₂ → Zn₃N₂',       compound: 'თუთიის ნიტრიდი (Zn₃N₂)',         category: 'ნიტრიდი',        points: 18, desc: 'თუთიის ნიტრიდი.' },
+        { elements: ['Fe', 'N'],  formula: '4Fe + N₂ → 2Fe₂N',       compound: 'რკინის ნიტრიდი (Fe₂N)',          category: 'ნიტრიდი',        points: 18, desc: 'ფოლადის ზედაპირის აზოტირებისას წარმოიქმნება.' },
+
+        { elements: ['H', 'P'],   formula: '2P + 3H₂ → 2PH₃',        compound: 'ფოსფინი (PH₃)',                  category: 'ჰიდრიდი',        points: 18, desc: 'ფოსფორის აქროლადი წყალბადნაერთი.' },
+        { elements: ['Na', 'P'],  formula: '3Na + P = Na₃P',         compound: 'ნატრიუმის ფოსფიდი (Na₃P)',       category: 'ფოსფიდი',        points: 18, desc: 'ნატრიუმისა და ფოსფორის ნაერთი.' },
+        { elements: ['K', 'P'],   formula: '3K + P = K₃P',           compound: 'კალიუმის ფოსფიდი (K₃P)',         category: 'ფოსფიდი',        points: 18, desc: 'კალიუმის ფოსფიდი.' },
+        { elements: ['Ca', 'P'],  formula: '3Ca + 2P = Ca₃P₂',       compound: 'კალციუმის ფოსფიდი (Ca₃P₂)',      category: 'ფოსფიდი',        points: 20, desc: 'წყალთან შეხებისას წარმოქმნის თვითაალებად ფოსფინს.' },
+        { elements: ['Mg', 'P'],  formula: '3Mg + 2P = Mg₃P₂',       compound: 'მაგნიუმის ფოსფიდი (Mg₃P₂)',      category: 'ფოსფიდი',        points: 18, desc: 'მაგნიუმისა და ფოსფორის ნაერთი.' },
+        { elements: ['Al', 'P'],  formula: 'Al + P = AlP',           compound: 'ალუმინის ფოსფიდი (AlP)',         category: 'ფოსფიდი',        points: 18, desc: 'ნახევარგამტარული მასალა.' },
+        { elements: ['Zn', 'P'],  formula: '3Zn + 2P = Zn₃P₂',       compound: 'თუთიის ფოსფიდი (Zn₃P₂)',         category: 'ფოსფიდი',        points: 18, desc: 'თუთიისა და ფოსფორის ნაერთი.' },
+        { elements: ['Cu', 'P'],  formula: '3Cu + P = Cu₃P',         compound: 'სპილენძის ფოსფიდი (Cu₃P)',       category: 'ფოსფიდი',        points: 18, desc: 'გამოიყენება ფოსფოროვანი ბრინჯაოს მისაღებად.' },
+
+        { elements: ['H', 'C'],   formula: 'C + 2H₂ = CH₄',          compound: 'მეთანი (CH₄ — ბუნებრივი აირი)',   category: 'ნახშირწყალბადი', points: 20, desc: 'ბუნებრივი აირის მთავარი შემადგენელი ნაწილი.' },
+        { elements: ['Li', 'C'],  formula: '2Li + 2C = Li₂C₂',       compound: 'ლითიუმის კარბიდი (Li₂C₂)',       category: 'კარბიდი',        points: 18, desc: 'ლითიუმის აცეტილენიდი.' },
+        { elements: ['Na', 'C'],  formula: '2Na + 2C → Na₂C₂',       compound: 'ნატრიუმის კარბიდი (Na₂C₂)',      category: 'კარბიდი',        points: 18, desc: 'ნატრიუმის აცეტილენიდი.' },
+        { elements: ['Ca', 'C'],  formula: 'Ca + 2C = CaC₂',         compound: 'კალციუმის კარბიდი (CaC₂)',       category: 'კარბიდი',        points: 20, desc: 'წყალთან ურთიერთქმედებით გამოყოფს აცეტილენს.' },
+        { elements: ['Ba', 'C'],  formula: 'Ba + 2C = BaC₂',         compound: 'ბარიუმის კარბიდი (BaC₂)',        category: 'კარბიდი',        points: 18, desc: 'ბარიუმის კარბიდი.' },
+        { elements: ['Al', 'C'],  formula: '4Al + 3C = Al₄C₃',       compound: 'ალუმინის კარბიდი (Al₄C₃)',       category: 'კარბიდი',        points: 20, desc: 'წყალთან რეაქციით წარმოქმნის მეთანს.' },
+        { elements: ['Fe', 'C'],  formula: '3Fe + C = Fe₃C',         compound: 'ცემენტიტი (რკინის კარბიდი)',     category: 'კარბიდი',        points: 20, desc: 'ფოლადისა და თუჯის სიმტკიცის განმსაზღვრელი ფაზა.' },
+
+        { elements: ['H', 'Si'],  formula: 'Si + 2H₂ → SiH₄',        compound: 'სილანი (SiH₄)',                  category: 'ჰიდრიდი',        points: 18, desc: 'სილიციუმის წყალბადნაერთი.' },
+        { elements: ['Li', 'Si'], formula: '4Li + Si = Li₄Si',       compound: 'ლითიუმის სილიციდი (Li₄Si)',      category: 'სილიციდი',       points: 18, desc: 'გამოიყენება ლითიუმ-იონურ ელემენტებში.' },
+        { elements: ['Mg', 'Si'], formula: '2Mg + Si = Mg₂Si',       compound: 'მაგნიუმის სილიციდი (Mg₂Si)',     category: 'სილიციდი',       points: 20, desc: 'მჟავებთან რეაქციით გამოყოფს სილანს.' },
+        { elements: ['Ca', 'Si'], formula: '2Ca + Si = Ca₂Si',       compound: 'კალციუმის სილიციდი (Ca₂Si)',     category: 'სილიციდი',       points: 18, desc: 'მეტალურგიაში გამოყენებადი განმჟანგველი.' },
+        { elements: ['Fe', 'Si'], formula: 'Fe + Si = FeSi',         compound: 'ფეროსილიციუმი (FeSi)',           category: 'სილიციდი',       points: 18, desc: 'ფოლადის წარმოების მნიშვნელოვანი შენადნობი.' },
+        { elements: ['Cu', 'Si'], formula: '3Cu + Si = Cu₃Si',       compound: 'სპილენძის სილიციდი (Cu₃Si)',     category: 'სილიციდი',       points: 18, desc: 'სილიციუმოვანი ბრინჯაოს კომპონენტი.' },
+
+        { elements: ['H', 'B'],   formula: '2B + 3H₂ → B₂H₆',        compound: 'დიბორანი (B₂H₆)',                category: 'ჰიდრიდი',        points: 18, desc: 'ბორის წყალბადნაერთი.' },
+        { elements: ['Mg', 'B'],  formula: 'Mg + 2B = MgB₂',         compound: 'მაგნიუმის დიბორიდი (MgB₂)',     category: 'ბორიდი',         points: 20, desc: 'ცნობილი ზეგამტარი მასალა!' },
+        { elements: ['Al', 'B'],  formula: 'Al + 2B = AlB₂',         compound: 'ალუმინის დიბორიდი (AlB₂)',      category: 'ბორიდი',         points: 18, desc: 'მაღალი სიმაგრის ბორიდი.' },
+        { elements: ['Fe', 'B'],  formula: 'Fe + B = FeB',           compound: 'რკინის ბორიდი (FeB)',            category: 'ბორიდი',         points: 18, desc: 'ძალიან მტკიცე ზედაპირული ნაერთი.' },
+        { elements: ['Ca', 'B'],  formula: 'Ca + 6B = CaB₆',         compound: 'კალციუმის ჰექსაბორიდი (CaB₆)',  category: 'ბორიდი',         points: 18, desc: 'ცეცხლგამძლე კერამიკული ნაერთი.' },
+
+        { elements: ['C', 'O'],   formula: 'C + O₂ = CO₂',           compound: 'ნახშირორჟანგი (CO₂)',            category: 'ოქსიდი',         points: 18, desc: 'მცენარეთა ფოტოსინთეზისთვის აუცილებელი აირი.' },
+        { elements: ['S', 'O'],   formula: 'S + O₂ = SO₂',           compound: 'გოგირდოვანი აირი (SO₂)',         category: 'ოქსიდი',         points: 18, desc: 'გოგირდის წვით მიღებული აირი.' },
+        { elements: ['N', 'O'],   formula: 'N₂ + 2O₂ → 2NO₂',        compound: 'აზოტის დიოქსიდი (NO₂)',          category: 'ოქსიდი',         points: 18, desc: 'მოწითალო-მოყავისფრო აირი.' },
+        { elements: ['P', 'O'],   formula: '4P + 5O₂ = 2P₂O₅',       compound: 'ფოსფორ(V)-ის ოქსიდი (P₂O₅)',     category: 'ოქსიდი',         points: 18, desc: 'ძლიერი წყალწამრთმევი თეთრი ფხვნილი.' },
+        { elements: ['Si', 'O'],  formula: 'Si + O₂ = SiO₂',         compound: 'კვარცი (SiO₂)',                  category: 'ოქსიდი',         points: 18, desc: 'ქვიშისა და მინის მთავარი კომპონენტი.' },
+        { elements: ['B', 'O'],   formula: '4B + 3O₂ = 2B₂O₃',       compound: 'ბორის ოქსიდი (B₂O₃)',            category: 'ოქსიდი',         points: 18, desc: 'ბოროსილიკატური მინის კომპონენტი.' },
+        { elements: ['Si', 'C'],  formula: 'Si + C = SiC',           compound: 'კარბორუნდი (SiC)',               category: 'კარბიდი',        points: 20, desc: 'ალმასთან მიახლოებული სიმაგრის ნაერთი.' },
+        { elements: ['B', 'N'],   formula: '2B + N₂ = 2BN',          compound: 'ბორის ნიტრიდი (BN)',             category: 'ნიტრიდი',        points: 20, desc: '„თეთრი გრაფიტი“ — ზემაგარი მასალა.' },
+        { elements: ['C', 'S'],   formula: 'C + 2S = CS₂',           compound: 'გოგირდნახშირბადი (CS₂)',         category: 'სულფიდი',        points: 18, desc: 'ორგანული გამხსნელი.' },
+        { elements: ['C', 'Cl'],  formula: 'C + 2Cl₂ = CCl₄',        compound: 'ტეტრაქლორმეთანი (CCl₄)',         category: 'ქლორიდი',        points: 18, desc: 'ცეცხლმაქრი სითხე.' },
+        { elements: ['S', 'F'],   formula: 'S + 3F₂ = SF₆',          compound: 'გოგირდის ჰექსაფთორიდი (SF₆)',    category: 'ფთორიდი',        points: 20, desc: 'ელექტროიზოლაციური მძიმე აირი.' }
+      ];
+      list.push(...specificBinary);
+
+      // 5. 3-ელემენტიანი რეაქციები (ორმაგი გადახტომა!)
+      const metalsOnly = ['Li', 'Na', 'K', 'Mg', 'Ca', 'Ba', 'Al', 'Zn', 'Fe', 'Cu', 'Ag'];
+
+      // 5a. ჰიდროქსიდები / ტუტეები: M + H + O
+      for (const mKey of metalsOnly) {
+        if (mKey === 'Ag') continue;
+        const m = METAL_VALENCE[mKey];
+        const ohFormula = m.v === 1 ? `${m.sym}OH` : `${m.sym}(OH)${SUB[m.v]}`;
+        const special = mKey === 'Na' ? ' (მწვავე ნატრი)'
+          : mKey === 'K' ? ' (მწვავე კალი)'
+          : mKey === 'Ca' ? ' (ჩამქრალი კირი)'
+          : '';
+        list.push({
+          elements: [mKey, 'H', 'O'],
+          formula: `${m.sym} + H₂O → ${ohFormula} + H₂`,
+          compound: `${m.name} ჰიდროქსიდი (${ohFormula}${special})`,
+          category: 'ფუძე/ტუტე',
+          points: 42,
+          desc: `სამმაგი სინთეზი! ${ELEMENTS[mKey].nameKa}, წყალბადი და ჟანგბადი წარმოქმნიან ჰიდროქსიდს.`
+        });
+      }
+
+      // 5b. კარბონატები (M + C + O), სულფატები (M + S + O), ნიტრატები (M + N + O), ფოსფატები (M + P + O), სილიკატები (M + Si + O)
+      const ternaryAnions = [
+        { nonmetal: 'C',  root: 'კარბონატი', anion: 'CO₃',  av: 2, note: (k) => k === 'Ca' ? ' — ცარცი/მარმარილო' : k === 'Na' ? ' — სოდა' : '' },
+        { nonmetal: 'S',  root: 'სულფატი',   anion: 'SO₄',  av: 2, note: (k) => k === 'Cu' ? ' — შაბიამანი' : k === 'Ca' ? ' — თაბაშირი' : '' },
+        { nonmetal: 'N',  root: 'ნიტრატი',   anion: 'NO₃',  av: 1, note: (k) => k === 'K' || k === 'Na' ? ' — გვარჯილა' : '' },
+        { nonmetal: 'P',  root: 'ფოსფატი',   anion: 'PO₄',  av: 3, note: (k) => k === 'Ca' ? ' — ფოსფორიტი' : '' },
+        { nonmetal: 'Si', root: 'სილიკატი',  anion: 'SiO₃', av: 2, note: (k) => k === 'Na' ? ' — თხევადი მინა' : '' }
+      ];
+
+      for (const mKey of metalsOnly) {
+        const m = METAL_VALENCE[mKey];
+        for (const an of ternaryAnions) {
+          if (an.nonmetal === 'Si' && (mKey === 'Al' || mKey === 'Ag')) continue;
+          if (an.nonmetal === 'C' && mKey === 'Al') continue;
+
+          let saltFormula = '';
+          if (m.v === an.av) {
+            saltFormula = `${m.sym}${an.anion}`;
+          } else if (an.av === 1) {
+            saltFormula = `${m.sym}(${an.anion})${SUB[m.v]}`;
+          } else if (m.v === 1) {
+            saltFormula = `${m.sym}${SUB[an.av]}${an.anion}`;
+          } else {
+            saltFormula = `${m.sym}${SUB[an.av]}(${an.anion})${SUB[m.v]}`;
+          }
+
+          list.push({
+            elements: [mKey, an.nonmetal, 'O'],
+            formula: `${m.sym} + ${an.nonmetal} + O₂ → ${saltFormula}`,
+            compound: `${m.name} ${an.root} (${saltFormula}${an.note(mKey)})`,
+            category: 'მარილი (3-ელემ.)',
+            points: 40,
+            desc: `სამმაგი კომბინაციით მიიღება ჟანგბადშემცველი მარილი — ${m.name} ${an.root}.`
+          });
+        }
+      }
+
+      // 5c. ჟანგბადშემცველი მჟავები და ამონიუმის/ციანიდური ნაერთები
+      const specialTernary = [
+        { elements: ['H', 'S', 'O'],  formula: '2H₂ + S + 2O₂ → H₂SO₄',   compound: 'გოგირდმჟავა (H₂SO₄)',          category: 'მჟავა (3-ელემ.)', points: 45, desc: 'ერთ-ერთი უძლიერესი მინერალური მჟავა.' },
+        { elements: ['H', 'N', 'O'],  formula: 'H₂ + N₂ + 3O₂ → 2HNO₃',   compound: 'აზოტმჟავა (HNO₃)',             category: 'მჟავა (3-ელემ.)', points: 45, desc: 'ძლიერი მჟანგველი მჟავა.' },
+        { elements: ['H', 'C', 'O'],  formula: 'CO₂ + H₂O ⇌ H₂CO₃',       compound: 'ნახშირმჟავა (H₂CO₃)',          category: 'მჟავა (3-ელემ.)', points: 40, desc: 'გაზიანი წყლის შემადგენელი სუსტი მჟავა.' },
+        { elements: ['H', 'P', 'O'],  formula: '3H₂ + 2P + 4O₂ → 2H₃PO₄', compound: 'ფოსფორმჟავა (H₃PO₄)',          category: 'მჟავა (3-ელემ.)', points: 42, desc: 'სასუქებისა და კვების მრეწველობის მჟავა.' },
+        { elements: ['H', 'Si', 'O'], formula: 'H₂O + SiO₂ → H₂SiO₃',     compound: 'სილიციუმმჟავა (H₂SiO₃)',       category: 'მჟავა (3-ელემ.)', points: 40, desc: 'უხსნადი ჟელესებრი მჟავა.' },
+        { elements: ['H', 'B', 'O'],  formula: '3H₂ + 2B + 3O₂ → 2H₃BO₃', compound: 'ბორმჟავა (H₃BO₃)',             category: 'მჟავა (3-ელემ.)', points: 40, desc: 'მედიცინაში გამოყენებადი სუსტი ანტისეპტიკური მჟავა.' },
+        { elements: ['H', 'Cl', 'O'], formula: 'H₂ + Cl₂ + 3O₂ → 2HClO₃', compound: 'ქლორმჟავა (HClO₃)',            category: 'მჟავა (3-ელემ.)', points: 42, desc: 'ძლიერი ჟანგბადშემცველი მჟავა.' },
+        { elements: ['H', 'Br', 'O'], formula: 'H₂ + Br₂ + 3O₂ → 2HBrO₃', compound: 'ბრომმჟავა (HBrO₃)',            category: 'მჟავა (3-ელემ.)', points: 42, desc: 'ბრომის ჟანგბადშემცველი მჟავა.' },
+        { elements: ['H', 'I', 'O'],  formula: 'H₂ + I₂ + 3O₂ → 2HIO₃',   compound: 'იოდმჟავა (HIO₃)',              category: 'მჟავა (3-ელემ.)', points: 42, desc: 'იოდის ჟანგბადშემცველი მჟავა.' },
+        { elements: ['H', 'Se', 'O'], formula: '2H₂ + Se + 2O₂ → H₂SeO₄', compound: 'სელენმჟავა (H₂SeO₄)',          category: 'მჟავა (3-ელემ.)', points: 42, desc: 'ძლიერი ჟანგბადშემცველი მჟავა.' },
+        { elements: ['N', 'H', 'Cl'], formula: 'NH₃ + HCl = NH₄Cl',       compound: 'ნიშადური (ამონიუმის ქლორიდი)', category: 'მარილი (3-ელემ.)', points: 42, desc: 'ამიაკისა და მარილმჟავას ურთიერთქმედებით მიღებული თეთრი კვამლი.' },
+        { elements: ['N', 'H', 'F'],  formula: 'NH₃ + HF = NH₄F',         compound: 'ამონიუმის ფთორიდი (NH₄F)',     category: 'მარილი (3-ელემ.)', points: 40, desc: 'ამონიუმის მარილი.' },
+        { elements: ['N', 'H', 'Br'], formula: 'NH₃ + HBr = NH₄Br',       compound: 'ამონიუმის ბრომიდი (NH₄Br)',    category: 'მარილი (3-ელემ.)', points: 40, desc: 'ამონიუმის მარილი.' },
+        { elements: ['N', 'H', 'I'],  formula: 'NH₃ + HI = NH₄I',         compound: 'ამონიუმის იოდიდი (NH₄I)',     category: 'მარილი (3-ელემ.)', points: 40, desc: 'ამონიუმის მარილი.' },
+        { elements: ['N', 'H', 'S'],  formula: '2NH₃ + H₂S = (NH₄)₂S',    compound: 'ამონიუმის სულფიდი ((NH₄)₂S)',  category: 'მარილი (3-ელემ.)', points: 40, desc: 'ამონიუმის სულფიდი.' },
+        { elements: ['Na', 'C', 'N'], formula: '2Na + 2C + N₂ → 2NaCN',   compound: 'ნატრიუმის ციანიდი (NaCN)',     category: 'მარილი (3-ელემ.)', points: 40, desc: 'ოქროს მოპოვებაში გამოყენებადი მარილი.' },
+        { elements: ['K', 'C', 'N'],  formula: '2K + 2C + N₂ → 2KCN',     compound: 'კალიუმის ციანიდი (KCN)',       category: 'მარილი (3-ელემ.)', points: 40, desc: 'ციანმჟავას კალიუმის მარილი.' },
+        { elements: ['H', 'C', 'N'],  formula: 'H₂ + 2C + N₂ → 2HCN',     compound: 'ციანწყალბადმჟავა (HCN)',       category: 'მჟავა (3-ელემ.)', points: 40, desc: 'მწარე ნუშის სუნის მქონე სუსტი მჟავა.' }
+      ];
+      list.push(...specialTernary);
+
+      return list;
+    }
+
+    const REACTIONS_DB = buildReactionsDatabase();
+    const REACTION_MAP = new Map();
+    for (const r of REACTIONS_DB) {
+      const key = [...r.elements].sort().join('+');
+      REACTION_MAP.set(key, r);
+    }
+
+    function evaluate2Elements(el1, el2) {
+      const key = [el1, el2].sort().join('+');
+      const match = REACTION_MAP.get(key);
+      if (match) {
+        return { success: true, ...match };
+      }
+      return {
+        success: false,
+        formula: `${el1} + ${el2} → ნეიტრალური შეჯახება`,
+        compound: 'ქვის აყვანა (+8 ქულა)',
+        category: 'ნეიტრალური',
+        points: 8,
+        desc: `${ELEMENTS[el1].nameKa} და ${ELEMENTS[el2].nameKa} ამ პირობებში ახალ ნაერთს არ ქმნიან, თუმცა მოწინააღმდეგის ქვა აიყვანეთ.`
+      };
+    }
+
+    function evaluate3Elements(el1, el2, el3) {
+      const key = [el1, el2, el3].sort().join('+');
+      const match = REACTION_MAP.get(key);
+      if (match) {
+        return { success: true, ...match };
+      }
+      return {
+        success: false,
+        formula: `${el1} + ${el2} + ${el3} → ელემენტთა ნარევი`,
+        compound: 'ორმაგი აყვანა (+18 ქულა)',
+        category: 'ნარევი',
+        points: 18,
+        desc: `ორმაგი გადახტომისთვის მიიღეთ ბონუს ქულები, თუმცა (${el1}, ${el2}, ${el3}) სამეულით ერთიანი ნაერთი არ სინთეზირდა.`
+      };
+    }
+
+    // =========================================================================
+    // Web Audio API ხმოვანი სიგნალები
+    // =========================================================================
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function playChime(notes, type = 'sine') {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        let offset = 0;
+        for (const [freq, duration] of notes) {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime + offset);
+          gain.gain.setValueAtTime(0.11, audioCtx.currentTime + offset);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + offset + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(audioCtx.currentTime + offset);
+          osc.stop(audioCtx.currentTime + offset + duration);
+          offset += duration * 0.85;
+        }
+      } catch (e) {
+        // იგნორირება
+      }
+    }
+
+    // =========================================================================
+    // თამაშის მდგომარეობა და ფერების თემის მართვა
+    // =========================================================================
+    let board = [];
+    let currentPlayer = 1;
+    let vsAI = false;
+    let aiBusy = false;
+    let selectedCell = null;
+    let validMoves = [];
+    let multiJumpActive = false;
+    let capturedInTurn = [];
+    let scores = { 1: 0, 2: 0 };
+    let discoveredSet = new Set();
+    let currentTeam1 = [...TEAM_1_ELEMENTS];
+    let currentTeam2 = [...TEAM_2_ELEMENTS];
+    let colorTheme = 'rg'; // 'rg' = წითელი vs მწვანე, 'wb' = თეთრი vs შავი
+
+    function getTeamPieceClass(playerNum) {
+      if (colorTheme === 'rg') {
+        return playerNum === 1 ? 'theme-rg-p1' : 'theme-rg-p2';
+      }
+      return playerNum === 1 ? 'theme-wb-p1' : 'theme-wb-p2';
+    }
+
+    function applyColorThemeUI() {
+      const btn = document.getElementById('btnColorTheme');
+      const p1Swatch = document.getElementById('p1Swatch');
+      const p2Swatch = document.getElementById('p2Swatch');
+      const lSwatch1 = document.getElementById('legendSwatch1');
+      const lSwatch2 = document.getElementById('legendSwatch2');
+      const lText1 = document.getElementById('legendText1');
+      const lText2 = document.getElementById('legendText2');
+
+      if (colorTheme === 'rg') {
+        btn.textContent = 'ფერები: წითელი vs მწვანე';
+        p1Swatch.className = 'w-4 h-4 rounded-full theme-rg-p1 inline-block';
+        p2Swatch.className = 'w-4 h-4 rounded-full theme-rg-p2 inline-block';
+        lSwatch1.className = 'w-3.5 h-3.5 rounded-full theme-rg-p1 inline-block';
+        lSwatch2.className = 'w-3.5 h-3.5 rounded-full theme-rg-p2 inline-block';
+        lText1.textContent = 'მოთამაშე 1 (წითელი)';
+        lText2.textContent = 'მოთამაშე 2 (მწვანე)';
+      } else {
+        btn.textContent = 'ფერები: თეთრი vs შავი';
+        p1Swatch.className = 'w-4 h-4 rounded-full theme-wb-p1 inline-block';
+        p2Swatch.className = 'w-4 h-4 rounded-full theme-wb-p2 inline-block';
+        lSwatch1.className = 'w-3.5 h-3.5 rounded-full theme-wb-p1 inline-block';
+        lSwatch2.className = 'w-3.5 h-3.5 rounded-full theme-wb-p2 inline-block';
+        lText1.textContent = 'მოთამაშე 1 (თეთრი)';
+        lText2.textContent = 'მოთამაშე 2 (შავი)';
+      }
+
+      updateScoreAndTurnUI();
+      renderBoard();
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function initBoard() {
+      const grid = Array.from({ length: 8 }, () => Array(8).fill(null));
+      let idx1 = 0;
+      let idx2 = 0;
+
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 8; c++) {
+          if ((r + c) % 2 === 1) {
+            grid[r][c] = {
+              player: 1,
+              element: currentTeam1[idx1++],
+              king: false
+            };
+          }
+        }
+      }
+
+      for (let r = 5; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if ((r + c) % 2 === 1) {
+            grid[r][c] = {
+              player: 2,
+              element: currentTeam2[idx2++],
+              king: false
+            };
+          }
+        }
+      }
+
+      return grid;
+    }
+
+    // =========================================================================
+    // ელემენტის ინსპექტორი
+    // =========================================================================
+    function inspectElement(symbol) {
+      const el = ELEMENTS[symbol];
+      if (!el) return;
+
+      const badge = document.getElementById('inspectorBadge');
+      badge.className = `w-14 h-14 rounded-full ${getTeamPieceClass(el.team)} flex flex-col items-center justify-center shrink-0`;
+      document.getElementById('inspectorAtomic').textContent = el.atomic;
+      document.getElementById('inspectorSymbol').textContent = el.symbol;
+      document.getElementById('inspectorName').textContent = `${el.nameKa} (${el.symbol})`;
+      document.getElementById('inspectorGroup').textContent = el.group;
+      document.getElementById('inspectorDescription').textContent = el.desc;
+
+      const matching = REACTIONS_DB.filter((r) => r.elements.includes(symbol));
+      const partnersContainer = document.getElementById('inspectorPartners');
+      partnersContainer.innerHTML = '';
+
+      for (const r of matching.slice(0, 6)) {
+        const others = r.elements.filter((x) => x !== symbol).join(' + ');
+        const tag = document.createElement('span');
+        tag.className = r.elements.length === 3
+          ? 'px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-200 border border-amber-500/30 font-semibold'
+          : 'px-2 py-0.5 rounded-md bg-slate-800 text-emerald-300 border border-slate-700 font-semibold';
+        tag.textContent = `+ ${others} → ${r.compound.split('(')[0].trim()}`;
+        partnersContainer.appendChild(tag);
+      }
+    }
+
+    // =========================================================================
+    // შაშის სვლების გამოთვლა
+    // =========================================================================
+    function inBounds(r, c) {
+      return r >= 0 && r < 8 && c >= 0 && c < 8;
+    }
+
+    function getMovesForPiece(r, c, capturesOnly = false) {
+      const piece = board[r][c];
+      if (!piece) return [];
+
+      let dirs = [];
+      if (piece.king) {
+        dirs = [[1, -1], [1, 1], [-1, -1], [-1, 1]];
+      } else if (piece.player === 1) {
+        dirs = [[1, -1], [1, 1]];
+      } else {
+        dirs = [[-1, -1], [-1, 1]];
+      }
+
+      const jumps = [];
+      const steps = [];
+
+      for (const [dr, dc] of dirs) {
+        const midR = r + dr;
+        const midC = c + dc;
+        const landR = r + dr * 2;
+        const landC = c + dc * 2;
+
+        if (inBounds(midR, midC) && inBounds(landR, landC)) {
+          const midPiece = board[midR][midC];
+          if (midPiece && midPiece.player !== piece.player && !board[landR][landC]) {
+            jumps.push({
+              toR: landR,
+              toC: landC,
+              capture: { r: midR, c: midC, element: midPiece.element }
+            });
+          }
+        }
+
+        if (!capturesOnly) {
+          const stepR = r + dr;
+          const stepC = c + dc;
+          if (inBounds(stepR, stepC) && !board[stepR][stepC]) {
+            steps.push({
+              toR: stepR,
+              toC: stepC,
+              capture: null
+            });
+          }
+        }
+      }
+
+      return capturesOnly ? jumps : [...jumps, ...steps];
+    }
+
+    function getAllMovesForPlayer(player) {
+      const all = [];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (board[r][c]?.player === player) {
+            const moves = getMovesForPiece(r, c, false);
+            for (const m of moves) {
+              all.push({ fromR: r, fromC: c, move: m });
+            }
+          }
+        }
+      }
+      return all;
+    }
+
+    // =========================================================================
+    // UI-ს განახლება და რეაქციების ცნობარის რენდერი
+    // =========================================================================
+    function renderGuideList(filterMode = 'all', searchText = '') {
+      const listEl = document.getElementById('guideList');
+      listEl.innerHTML = '';
+      const q = searchText.trim().toLowerCase();
+
+      const filtered = REACTIONS_DB.filter((r) => {
+        if (filterMode === '2' && r.elements.length !== 2) return false;
+        if (filterMode === '3' && r.elements.length !== 3) return false;
+        if (!q) return true;
+        const haystack = `${r.elements.join(' ')} ${r.formula} ${r.compound} ${r.category}`.toLowerCase();
+        return haystack.includes(q);
+      });
+
+      document.getElementById('totalReactionsCount').textContent = filtered.length;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="text-slate-500 italic py-2 text-center">შესაბამისი რეაქცია ვერ მოიძებნა</div>';
+        return;
+      }
+
+      for (const r of filtered) {
+        const isThree = r.elements.length === 3;
+        const item = document.createElement('div');
+        item.className = isThree
+          ? 'bg-slate-950/80 border border-amber-500/30 rounded-xl p-2.5 flex items-center justify-between gap-2'
+          : 'bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2';
+
+        item.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-extrabold ${isThree ? 'text-amber-300' : 'text-sky-300'}">${r.elements.join(' + ')}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${r.category}</span>
+            </div>
+            <div class="font-mono text-[11px] text-slate-400 truncate mt-0.5">${r.formula}</div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="font-bold text-emerald-300 text-[11px]">${r.compound.split('(')[0].trim()}</div>
+            <div class="text-[10px] font-extrabold text-amber-300">+${r.points} ქულა</div>
+          </div>
+        `;
+        listEl.appendChild(item);
+      }
+    }
+
+    function updateReactionPanel(reaction, involvedElements, playerNum) {
+      const card = document.getElementById('reactionCard');
+      card.classList.remove('reaction-flash');
+      void card.offsetWidth;
+      card.classList.add('reaction-flash');
+
+      const playerLabel = playerNum === 1 ? 'მოთამაშე 1' : (vsAI ? 'ბოტი' : 'მოთამაშე 2');
+      document.getElementById('reactionComboElements').textContent =
+        `${playerLabel} • შეჯახება: ${involvedElements.join(' + ')}`;
+      document.getElementById('reactionFormula').textContent = reaction.formula;
+      document.getElementById('reactionCompoundName').textContent = reaction.compound;
+      document.getElementById('reactionExplanation').textContent = reaction.desc;
+
+      const catBadge = document.getElementById('reactionCategoryBadge');
+      catBadge.textContent = reaction.category;
+      catBadge.classList.remove('hidden');
+
+      const ptsBadge = document.getElementById('reactionPointsBadge');
+      ptsBadge.textContent = `+${reaction.points} ქულა`;
+      ptsBadge.className = reaction.success
+        ? 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+        : 'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40';
+
+      if (reaction.success) {
+        discoveredSet.add(reaction.formula);
+        document.getElementById('discoveredCount').textContent = `აღმოჩენილია: ${discoveredSet.size} / ${REACTIONS_DB.length}`;
+      }
+
+      const logEl = document.getElementById('historyLog');
+      if (logEl.querySelector('li.italic')) {
+        logEl.innerHTML = '';
+      }
+      const li = document.createElement('li');
+      li.className = reaction.success
+        ? 'bg-emerald-950/45 border border-emerald-700/40 rounded-lg p-2 text-emerald-200'
+        : 'bg-slate-950/75 border border-slate-800 rounded-lg p-2 text-slate-300';
+      li.innerHTML = `
+        <div class="flex justify-between font-bold">
+          <span>${playerLabel}: ${involvedElements.join(' + ')}</span>
+          <span class="text-amber-300">+${reaction.points}</span>
+        </div>
+        <div class="font-mono text-[11px] text-white mt-0.5">${reaction.formula}</div>
+        <div class="text-[11px] opacity-85">${reaction.compound}</div>
+      `;
+      logEl.prepend(li);
+    }
+
+    function updateScoreAndTurnUI() {
+      let p1Count = 0;
+      let p2Count = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (board[r][c]?.player === 1) p1Count++;
+          if (board[r][c]?.player === 2) p2Count++;
+        }
+      }
+
+      document.getElementById('p1Pieces').textContent = p1Count;
+      document.getElementById('p2Pieces').textContent = p2Count;
+      document.getElementById('p1Score').textContent = scores[1];
+      document.getElementById('p2Score').textContent = scores[2];
+      document.getElementById('p2NameLabel').textContent = vsAI ? 'ბოტი (AI)' : 'მოთამაშე 2';
+
+      const card1 = document.getElementById('cardPlayer1');
+      const card2 = document.getElementById('cardPlayer2');
+      const dot = document.getElementById('turnDot');
+      const title = document.getElementById('turnTitle');
+      const comboBadge = document.getElementById('comboBadge');
+
+      const p1ActiveBorder = colorTheme === 'rg' ? 'border-rose-500' : 'border-slate-200';
+      const p2ActiveBorder = colorTheme === 'rg' ? 'border-emerald-400' : 'border-slate-500';
+
+      if (currentPlayer === 1) {
+        card1.className = `bg-slate-950/90 border-2 ${p1ActiveBorder} rounded-xl p-3.5 transition shadow-lg`;
+        card2.className = 'bg-slate-950/70 border-2 border-slate-800 rounded-xl p-3.5 transition';
+        dot.className = colorTheme === 'rg'
+          ? 'w-3.5 h-3.5 rounded-full bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.85)]'
+          : 'w-3.5 h-3.5 rounded-full bg-white shadow-[0_0_10px_rgba(255,255,255,0.85)]';
+        title.textContent = 'მოთამაშე 1-ის სვლა (ზედა მხარე)';
+      } else {
+        card1.className = 'bg-slate-950/70 border-2 border-slate-800 rounded-xl p-3.5 transition';
+        card2.className = `bg-slate-950/90 border-2 ${p2ActiveBorder} rounded-xl p-3.5 transition shadow-lg`;
+        dot.className = colorTheme === 'rg'
+          ? 'w-3.5 h-3.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.85)]'
+          : 'w-3.5 h-3.5 rounded-full bg-slate-500 shadow-[0_0_10px_rgba(148,163,184,0.85)]';
+        title.textContent = vsAI ? 'ბოტი ფიქრობს...' : 'მოთამაშე 2-ის სვლა (ქვედა მხარე)';
+      }
+
+      if (multiJumpActive) {
+        comboBadge.classList.remove('hidden');
+      } else {
+        comboBadge.classList.add('hidden');
+      }
+    }
+
+    function renderBoard() {
+      const boardEl = document.getElementById('board');
+      boardEl.innerHTML = '';
+
+      const capturePreviewMap = new Map();
+      if (selectedCell && board[selectedCell.r]?.[selectedCell.c]) {
+        const moverEl = board[selectedCell.r][selectedCell.c].element;
+        for (const m of validMoves) {
+          if (m.capture) {
+            let previewText = '';
+            if (capturedInTurn.length === 0) {
+              const sim2 = evaluate2Elements(moverEl, m.capture.element);
+              if (sim2.success) {
+                const formulaParts = sim2.formula.split('=');
+                const shortProd = (formulaParts[1] || formulaParts[0].split('→')[1] || '').trim().replace(/^[234]/, '');
+                previewText = `⚡${shortProd}`;
+              }
+            } else if (capturedInTurn.length === 1) {
+              const sim3 = evaluate3Elements(moverEl, capturedInTurn[0], m.capture.element);
+              if (sim3.success) {
+                const formulaParts = sim3.formula.split('→');
+                const shortProd = (formulaParts[1] || '').trim().split('+')[0].trim().replace(/^[234]/, '');
+                previewText = `⚡${shortProd}`;
+              }
+            }
+            if (previewText) {
+              capturePreviewMap.set(`${m.capture.r},${m.capture.c}`, previewText);
+            }
+          }
+        }
+      }
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const isDark = (r + c) % 2 === 1;
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = `relative flex items-center justify-center w-full h-full focus:outline-none cursor-pointer ${
+            isDark ? 'cell-dark' : 'cell-light'
+          }`;
+
+          if (selectedCell && selectedCell.r === r && selectedCell.c === c) {
+            cell.classList.add('cell-selected');
+          }
+
+          const moveHint = validMoves.find((m) => m.toR === r && m.toC === c);
+          if (moveHint) {
+            cell.classList.add(moveHint.capture ? 'cell-capture-hint' : 'cell-move-hint');
+          }
+
+          const piece = board[r][c];
+          if (piece) {
+            const elData = ELEMENTS[piece.element];
+            const token = document.createElement('div');
+            const teamClass = getTeamPieceClass(piece.player);
+            const crownClass = piece.king
+              ? `piece-king ${piece.player === 1 ? 'king-crown-p1' : 'king-crown-p2'}`
+              : '';
+
+            token.className = `piece-token relative w-[78%] h-[78%] rounded-full flex flex-col items-center justify-center font-extrabold select-none ${teamClass} ${crownClass}`;
+            token.title = `${elData.nameKa} (${elData.symbol}) — ატომური №${elData.atomic}`;
+            token.innerHTML = `
+              <span class="text-[9px] leading-none opacity-85 font-bold">${elData.atomic}</span>
+              <span class="text-xs sm:text-sm md:text-base leading-none">${elData.symbol}</span>
+            `;
+            token.addEventListener('mouseenter', () => inspectElement(piece.element));
+            cell.appendChild(token);
+
+            const previewBadge = capturePreviewMap.get(`${r},${c}`);
+            if (previewBadge) {
+              const tag = document.createElement('span');
+              tag.className = 'absolute -bottom-0.5 left-1/2 -translate-x-1/2 z-10 px-1.5 py-0.2 rounded bg-amber-400 text-slate-950 font-extrabold text-[9px] leading-tight whitespace-nowrap shadow-md border border-slate-900';
+              tag.textContent = previewBadge;
+              cell.appendChild(tag);
+            }
+          }
+
+          cell.addEventListener('click', () => onCellClick(r, c));
+          boardEl.appendChild(cell);
+        }
+      }
+    }
+
+    // =========================================================================
+    // სვლების შესრულება და ორმაგი აყვანის ლოგიკა
+    // =========================================================================
+    function onCellClick(r, c) {
+      if (aiBusy) return;
+      if (vsAI && currentPlayer === 2) return;
+
+      const clickedPiece = board[r][c];
+      if (clickedPiece) {
+        inspectElement(clickedPiece.element);
+      }
+
+      if (multiJumpActive && selectedCell) {
+        const jumpMove = validMoves.find((m) => m.toR === r && m.toC === c && m.capture);
+        if (jumpMove) {
+          executeMove(selectedCell.r, selectedCell.c, jumpMove);
+        }
+        return;
+      }
+
+      if (selectedCell) {
+        const chosen = validMoves.find((m) => m.toR === r && m.toC === c);
+        if (chosen) {
+          executeMove(selectedCell.r, selectedCell.c, chosen);
+          return;
+        }
+      }
+
+      if (clickedPiece && clickedPiece.player === currentPlayer) {
+        selectedCell = { r, c };
+        validMoves = getMovesForPiece(r, c, false);
+        playChime([[620, 0.06]], 'sine');
+        renderBoard();
+      } else {
+        selectedCell = null;
+        validMoves = [];
+        renderBoard();
+      }
+    }
+
+    function finalizeTurn(moverElement) {
+      if (capturedInTurn.length === 1) {
+        const res2 = evaluate2Elements(moverElement, capturedInTurn[0]);
+        scores[currentPlayer] += res2.points;
+        updateReactionPanel(res2, [moverElement, capturedInTurn[0]], currentPlayer);
+        playChime(res2.success ? [[880, 0.12], [1175, 0.18]] : [[440, 0.16]], res2.success ? 'triangle' : 'sine');
+      } else if (capturedInTurn.length >= 2) {
+        const [c1, c2] = capturedInTurn;
+        const res3 = evaluate3Elements(moverElement, c1, c2);
+        scores[currentPlayer] += res3.points;
+        updateReactionPanel(res3, [moverElement, c1, c2], currentPlayer);
+        playChime(res3.success ? [[784, 0.1], [988, 0.1], [1318, 0.22]] : [[420, 0.18]], res3.success ? 'triangle' : 'sine');
+      } else {
+        playChime([[520, 0.07]], 'sine');
+      }
+
+      currentPlayer = currentPlayer === 1 ? 2 : 1;
+      selectedCell = null;
+      validMoves = [];
+      multiJumpActive = false;
+      capturedInTurn = [];
+
+      updateScoreAndTurnUI();
+      renderBoard();
+
+      if (checkGameOver()) return;
+
+      if (vsAI && currentPlayer === 2) {
+        triggerAIMove();
+      }
+    }
+
+    function executeMove(fromR, fromC, move) {
+      const mover = board[fromR][fromC];
+      board[fromR][fromC] = null;
+      board[move.toR][move.toC] = mover;
+
+      if ((mover.player === 1 && move.toR === 7) || (mover.player === 2 && move.toR === 0)) {
+        mover.king = true;
+      }
+
+      if (move.capture) {
+        board[move.capture.r][move.capture.c] = null;
+        capturedInTurn.push(move.capture.element);
+
+        const followUpJumps = getMovesForPiece(move.toR, move.toC, true);
+        if (followUpJumps.length > 0 && capturedInTurn.length < 2) {
+          multiJumpActive = true;
+          selectedCell = { r: move.toR, c: move.toC };
+          validMoves = followUpJumps;
+          playChime([[950, 0.1]], 'sine');
+          updateScoreAndTurnUI();
+          renderBoard();
+
+          if (vsAI && currentPlayer === 2) {
+            setTimeout(() => {
+              executeMove(move.toR, move.toC, followUpJumps[0]);
+            }, 450);
+          }
+          return;
+        }
+      }
+
+      finalizeTurn(mover.element);
+    }
+
+    // =========================================================================
+    // AI ბოტი (პრიორიტეტს ანიჭებს მაღალქულიან ქიმიურ რეაქციებს)
+    // =========================================================================
+    function triggerAIMove() {
+      aiBusy = true;
+      setTimeout(() => {
+        const allMoves = getAllMovesForPlayer(2);
+        if (allMoves.length === 0) {
+          aiBusy = false;
+          checkGameOver(true);
+          return;
+        }
+
+        let bestChoice = allMoves[0];
+        let bestScore = -1;
+
+        for (const item of allMoves) {
+          let weight = Math.random() * 2;
+          if (item.move.capture) {
+            const moverEl = board[item.fromR][item.fromC].element;
+            const capEl = item.move.capture.element;
+            const sim = evaluate2Elements(moverEl, capEl);
+            weight += sim.points + 15;
+          }
+          if (weight > bestScore) {
+            bestScore = weight;
+            bestChoice = item;
+          }
+        }
+
+        aiBusy = false;
+        executeMove(bestChoice.fromR, bestChoice.fromC, bestChoice.move);
+      }, 550);
+    }
+
+    function checkGameOver(noMoves = false) {
+      let p1 = 0;
+      let p2 = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (board[r][c]?.player === 1) p1++;
+          if (board[r][c]?.player === 2) p2++;
+        }
+      }
+
+      const nextMoves = getAllMovesForPlayer(currentPlayer);
+      if (p1 === 0 || p2 === 0 || noMoves || nextMoves.length === 0) {
+        let heading = 'პარტია დასრულდა!';
+        if (scores[1] > scores[2]) {
+          heading = 'გაიმარჯვა მოთამაშე 1-მა!';
+        } else if (scores[2] > scores[1]) {
+          heading = vsAI ? 'გაიმარჯვა ბოტმა!' : 'გაიმარჯვა მოთამაშე 2-მა!';
+        } else {
+          heading = 'ფრე! თანაბარი ქულები';
+        }
+
+        document.getElementById('winnerHeading').textContent = heading;
+        document.getElementById('winnerSummary').textContent =
+          `საბოლოო ანგარიში — მოთამაშე 1: ${scores[1]} ქულა | ${vsAI ? 'ბოტი' : 'მოთამაშე 2'}: ${scores[2]} ქულა.`;
+
+        const modal = document.getElementById('winnerModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        playChime([[660, 0.12], [880, 0.12], [1100, 0.25]], 'triangle');
+        return true;
+      }
+      return false;
+    }
+
+    // =========================================================================
+    // თამაშის თავიდან დაწყება და ღილაკების მართვა
+    // =========================================================================
+    function startNewGame(shuffleTeams = false) {
+      if (shuffleTeams) {
+        currentTeam1 = shuffleArray(TEAM_1_ELEMENTS);
+        currentTeam2 = shuffleArray(TEAM_2_ELEMENTS);
+      }
+
+      board = initBoard();
+      currentPlayer = 1;
+      aiBusy = false;
+      selectedCell = null;
+      validMoves = [];
+      multiJumpActive = false;
+      capturedInTurn = [];
+      scores = { 1: 0, 2: 0 };
+
+      const modal = document.getElementById('winnerModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+
+      document.getElementById('reactionComboElements').textContent = 'შეჯახება: —';
+      document.getElementById('reactionFormula').textContent = 'აირჩიეთ ქვა და ითამაშეთ';
+      document.getElementById('reactionCompoundName').textContent = `${REACTIONS_DB.length} ქიმიური რეაქცია აქტიურია`;
+      document.getElementById('reactionCategoryBadge').classList.add('hidden');
+      document.getElementById('reactionPointsBadge').textContent = 'მზადაა';
+      document.getElementById('reactionPointsBadge').className =
+        'px-2.5 py-1 rounded-lg text-xs font-extrabold bg-slate-800 text-slate-300';
+
+      inspectElement(currentTeam1[1]); // Na
+      updateScoreAndTurnUI();
+      renderBoard();
+    }
+
+    document.getElementById('btnColorTheme').addEventListener('click', () => {
+      colorTheme = colorTheme === 'rg' ? 'wb' : 'rg';
+      applyColorThemeUI();
+      const currentSym = document.getElementById('inspectorSymbol').textContent;
+      if (ELEMENTS[currentSym]) inspectElement(currentSym);
+    });
+
+    document.getElementById('btnShuffleElements').addEventListener('click', () => {
+      playChime([[700, 0.08], [920, 0.1]], 'sine');
+      startNewGame(true);
+    });
+
+    document.getElementById('btnModeToggle').addEventListener('click', (e) => {
+      vsAI = !vsAI;
+      e.target.textContent = vsAI ? 'რეჟიმი: ბოტის წინააღმდეგ' : 'რეჟიმი: 2 მოთამაშე';
+      startNewGame(false);
+    });
+
+    document.getElementById('btnSoundToggle').addEventListener('click', (e) => {
+      soundEnabled = !soundEnabled;
+      e.target.textContent = soundEnabled ? 'ხმა: ჩართული' : 'ხმა: გამორთული';
+    });
+
+    document.getElementById('btnReset').addEventListener('click', () => startNewGame(false));
+    document.getElementById('btnModalNewGame').addEventListener('click', () => startNewGame(false));
+
+    let currentGuideFilter = 'all';
+    document.querySelectorAll('.guide-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentGuideFilter = btn.dataset.filter;
+        document.querySelectorAll('.guide-filter-btn').forEach((b) => {
+          b.className = 'guide-filter-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700 cursor-pointer';
+        });
+        btn.className = 'guide-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white cursor-pointer';
+        renderGuideList(currentGuideFilter, document.getElementById('guideSearch').value);
+      });
+    });
+
+    document.getElementById('guideSearch').addEventListener('input', (e) => {
+      renderGuideList(currentGuideFilter, e.target.value);
+    });
+
+    renderGuideList('all', '');
+    startNewGame(false);
+  </script>
+</body>
+</html>
